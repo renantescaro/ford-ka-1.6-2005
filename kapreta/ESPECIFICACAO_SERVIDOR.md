@@ -1,6 +1,6 @@
 # Especificação: aplicação do servidor (`kapreta-api`)
 
-Versão 1.4, 28/12/2026. Par deste documento: `ESPECIFICACAO_RASPBERRY.md`.
+Versão 1.5, 28/12/2026. Par deste documento: `ESPECIFICACAO_RASPBERRY.md`.
 
 ## 1. Objetivo
 
@@ -73,7 +73,7 @@ x-app: &app
   cap_drop:
     - ALL
   networks:
-    - banco
+    - apps-network
   volumes:
     - dados_brutos:/dados
   environment: &env
@@ -94,15 +94,12 @@ x-app: &app
       max-size: "10m"
       max-file: "3"
 
+# Nomes completos porque a rede é dividida: um serviço chamado só "api" receberia
+# chamadas destinadas à "api" de outra Stack.
 services:
-  api:
+  kapreta-api:
     <<: *app
     command: ["sh", "-c", "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --no-server-header"]
-    networks:
-      banco:
-      tunel:
-        aliases:
-          - kapreta-api
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/saude', timeout=3)"]
       interval: 30s
@@ -110,42 +107,35 @@ services:
       retries: 3
       start_period: 40s
 
-  worker:
+  kapreta-worker:
     <<: *app
     command: ["python", "-m", "app.worker"]
     depends_on:
-      api:
+      kapreta-api:
         condition: service_healthy
 
 networks:
-  banco:
+  apps-network:
     external: true
-    name: ${DB_NETWORK:?informe a rede Docker do banco}
-  tunel:
-    external: true
-    name: ${TUNNEL_NETWORK:?informe a rede Docker do cloudflared}
 
 volumes:
   dados_brutos:
     name: kapreta_dados_brutos
 ```
 
-### Redes
+### Rede
 
-- `banco`: rede em que o contêiner do MariaDB/MySQL já está. A Stack só entra nela; não muda nada no banco nem nas outras aplicações.
-- `tunel`: rede do contêiner `cloudflared`. Só a `api` entra nela; o `worker` não fica exposto.
-- Nenhuma porta é publicada no servidor. A API só é alcançada pelo Tunnel.
-- O apelido `kapreta-api` evita conflito com outros serviços chamados `api` na mesma rede.
+- `apps-network`: rede Docker que já existe no servidor. O contêiner do banco e o `cloudflared` precisam estar nela. A Stack só entra; não muda nada no banco nem nas outras aplicações.
+- Nenhuma porta é publicada no servidor. De fora, a API só é alcançada pelo Tunnel.
+- Os serviços se chamam `kapreta-api` e `kapreta-worker` porque o Docker registra o nome do serviço na rede. Um serviço chamado só `api` receberia chamadas destinadas à `api` de outra Stack.
 
-Descobrir os nomes:
+Conferir quem está na rede:
 
 ```bash
-docker ps --format '{{.Names}}\t{{.Image}}\t{{.Networks}}'
+docker ps --filter network=apps-network --format '{{.Names}}\t{{.Image}}'
 ```
 
-**Se banco e `cloudflared` já estão na mesma rede:** remover a rede `tunel` do yml (nos dois lugares), mover o apelido `kapreta-api` para `banco` e não usar `TUNNEL_NETWORK`.
-
-**Se o `cloudflared` está instalado direto no servidor, fora do Docker:** remover a rede `tunel`, publicar `127.0.0.1:8091:8000` na `api` e apontar o Tunnel para `http://localhost:8091`.
+**Se o `cloudflared` está instalado direto no servidor, fora do Docker:** publicar `127.0.0.1:8091:8000` na `kapreta-api` e apontar o Tunnel para `http://localhost:8091`.
 
 ### Dockerfile
 
@@ -170,8 +160,6 @@ EXPOSE 8000
 |---|---|
 | `DB_HOST` | Nome do contêiner do banco, o mesmo que as outras aplicações usam |
 | `DB_PASSWORD` | Senha do usuário `kapreta_api` |
-| `DB_NETWORK` | Rede Docker em que o contêiner do banco está |
-| `TUNNEL_NETWORK` | Rede Docker em que o contêiner `cloudflared` está |
 | `DEVICE_TOKEN_SHA256` | Hash do token do Raspberry |
 | `READ_TOKEN_SHA256` | Hash do token de leitura |
 
@@ -610,7 +598,7 @@ Testes automáticos com banco real em contêiner (MariaDB), não SQLite.
 ## 14. A confirmar
 
 - [ ] Versão do MariaDB/MySQL: `SELECT VERSION();`
-- [ ] Nomes das redes Docker do banco e do `cloudflared`, e se são a mesma.
+- [ ] Banco e `cloudflared` estão na `apps-network`.
 - [ ] Endereço definitivo.
 - [ ] Posição dos valores nos pacotes simplificados, comparando com a tela da FT450.
 - [ ] Formato do pacote `0x14080607`.
