@@ -1,6 +1,6 @@
 # Especificação: aplicação do Raspberry Pi (`kapreta-logger`)
 
-Versão 1.8, 28/12/2026. Par deste documento: `ESPECIFICACAO_SERVIDOR.md`. A ligação elétrica está em `../Central de logs Ford Ka - kapreta.pdf`.
+Versão 1.9, 28/12/2026. Par deste documento: `ESPECIFICACAO_SERVIDOR.md`. A ligação elétrica está em `../Central de logs Ford Ka - kapreta.pdf`.
 
 ## 1. Objetivo
 
@@ -112,6 +112,7 @@ kapreta-logger/
 │   ├── envio.py           # cliente da API
 │   ├── energia.py         # chave e desligamento
 │   └── cli.py             # comando "kapreta"
+├── simulador/             # Raspberry simulado, com janela
 ├── systemd/               # arquivos .service e .timer
 ├── scripts/
 │   ├── instalar.sh        # idempotente: usuário, pastas, serviços
@@ -536,6 +537,14 @@ python3 scripts/simulador.py --interface vcan0 --perfil volta
 - Só transmite em `vcan0`. Recusa qualquer outra interface.
 - Perfis: `marcha-lenta`, `volta`, `rajada` (3.000 quadros por segundo, teste de carga).
 - Os vetores de teste da seção 6 de `ESPECIFICACAO_SERVIDOR.md` valem aqui.
+
+`python -m simulador` abre um Raspberry simulado, com janela, no Windows ou no Linux:
+
+- Mostra os três LEDs e tem chave, botão, Wi-Fi, fio da CAN e corte de energia.
+- O gravador, o controle e o envio são os mesmos do Pi. Só GPIO, CAN, energia e Wi-Fi são simulados, e nada é transmitido em CAN.
+- Na primeira execução, pede o endereço do servidor e o token do dispositivo, e testa os dois. Ficam na pasta do usuário, fora do repositório.
+- As viagens enviadas chegam com `versao_app` terminada em `-simulado`.
+- Não substitui os testes no Pi e no carro.
 
 ## 19. Critérios de aceite
 
