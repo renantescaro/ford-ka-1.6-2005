@@ -1,6 +1,6 @@
 # Especificação: aplicação do servidor (`kapreta-api`)
 
-Versão 1.5, 28/12/2026. Par deste documento: `ESPECIFICACAO_RASPBERRY.md`.
+Versão 1.6, 28/12/2026. Par deste documento: `ESPECIFICACAO_RASPBERRY.md`.
 
 ## 1. Objetivo
 
@@ -58,14 +58,16 @@ kapreta-api/
 
 ## 3. Stack do Portainer
 
-Criar a Stack pela opção **Repository**, apontando para o repositório `kapreta-api`. Se ele for privado, informar um token do GitHub com acesso só de leitura. O Portainer constrói a imagem no próprio servidor (Docker comum, não Swarm).
+Criar a Stack pela opção **Repository**, apontando para o repositório `kapreta-api`. Se ele for privado, informar um token do GitHub com acesso só de leitura. Docker comum, não Swarm.
+
+A imagem vem pronta do GHCR (`ghcr.io/renantescaro/kapreta-api`). O GitHub Actions a publica depois de cada merge na `main`, se os testes passarem, com as tags `latest` e o hash do commit. O Portainer não constrói nada: atualizar a Stack baixa a `latest`. O pacote precisa ser público no GitHub; se for privado, cadastrar o GHCR em **Registries**, no Portainer, com um token só de leitura (`read:packages`).
 
 ```yaml
 # Stack kapreta-api (Portainer, Docker standalone)
 
 x-app: &app
-  build: .
-  image: kapreta-api:latest
+  image: ${IMAGEM:-ghcr.io/renantescaro/kapreta-api:latest}
+  pull_policy: always
   restart: unless-stopped
   init: true
   security_opt:
@@ -173,6 +175,7 @@ EXPOSE 8000
 | `MAX_SEGMENT_MB` | `20` | Tamanho máximo de um segmento |
 | `SAMPLE_MS` | `50` | Intervalo das amostras no banco (50 ms = 20 por segundo) |
 | `LOG_LEVEL` | `INFO` | Nível de log |
+| `IMAGEM` | `ghcr.io/renantescaro/kapreta-api:latest` | Imagem usada. Trocar a tag pelo hash de um commit volta para aquela versão |
 | `TZ` | `America/Sao_Paulo` | Fuso dos logs. O banco usa sempre UTC |
 | `PASTA_DADOS` | `/dados` | Pasta dos arquivos brutos. Só para rodar fora do Docker; não entra na Stack |
 
