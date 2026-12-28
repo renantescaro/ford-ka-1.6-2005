@@ -1,6 +1,6 @@
 # Especificação: aplicação do servidor (`kapreta-api`)
 
-Versão 1.6, 28/12/2026. Par deste documento: `ESPECIFICACAO_RASPBERRY.md`.
+Versão 1.7, 28/12/2026. Par deste documento: `ESPECIFICACAO_RASPBERRY.md`.
 
 ## 1. Objetivo
 
@@ -50,6 +50,7 @@ kapreta-api/
 │   ├── modelos.py
 │   ├── armazenamento.py    # gravação atômica do bruto
 │   ├── consultas.py
+│   ├── panel/              # painel do navegador, em /panel
 │   ├── worker.py
 │   ├── ftcan.py            # decodificador, sem dependência do resto
 │   └── cli.py
@@ -300,7 +301,7 @@ Base: `https://kapreta.seudominio.com`. Respostas em JSON. Datas em ISO 8601 UTC
 
 ### 7.1 Autenticação
 
-`Authorization: Bearer <token>` em tudo, menos `/saude`.
+`Authorization: Bearer <token>` em tudo, menos `/saude` e o painel (seção 7.5).
 
 - Calcular SHA-256 do token recebido e comparar com `hmac.compare_digest`.
 - Token do **dispositivo**: só escreve. Token de **leitura**: só lê. `/v1/ping` aceita os dois.
@@ -398,6 +399,27 @@ Os nomes em `sinais` são comparados com o catálogo antes de montar a consulta.
 ```json
 {"erro": "hash_invalido", "mensagem": "O conteúdo não confere com X-Conteudo-SHA256."}
 ```
+
+### 7.5 Painel
+
+Interface para o navegador, no computador e no celular. Todas as telas ficam em `/panel`, e só leem.
+
+| Rota | Função |
+|---|---|
+| `/panel/login` | Entrada, com o token de leitura |
+| `/panel` | Lista de viagens, com filtro por período |
+| `/panel/viagens/{uuid}` | Gráficos, valores, marcações e exportação |
+| `/panel/viagens/{uuid}/exportar.csv?sinais=&formato=` | CSV. `formato`: `padrao` ou `excel` (ponto e vírgula e vírgula decimal) |
+| `/panel/viagens/{uuid}/bruto.zip` | Arquivos originais |
+| `/panel/api/...` | Consultas usadas pelas telas |
+
+- Sem sessão, qualquer tela de `/panel` leva ao login, e `/panel/api` responde 401. Só o login e `/panel/estatico` abrem sem sessão.
+- Sessão de 30 dias em cookie `HttpOnly`, `Secure` e `SameSite=Lax`, que só vale em `/panel`. O token não abre o painel direto, e o cookie não abre `/v1`.
+- O cookie é assinado com um segredo criado em `/dados/panel.chave`, junto com o hash do token de leitura. Quem só conhece o hash não forja uma sessão, e trocar o token encerra todas. **Sair** apaga o cookie daquele navegador.
+- As tentativas erradas do login contam no mesmo limite da seção 7.1.
+- Pedido que chegou ao Cloudflare por HTTP é levado para HTTPS, para o token nunca ser digitado sem criptografia.
+- Gráfico: `/panel/api/viagens/{uuid}/grafico?sinais=&de_ms=&ate_ms=&pontos=` devolve o mínimo e o máximo de cada trecho, para um pico curto não sumir. Trecho de 1 segundo ou mais sai de `resumo_segundo`; menor, de `amostra`. Sinal sem coluna própria tem detalhe de 1 segundo. Trecho sem dado é `null`, e a linha é interrompida.
+- Viagem com `versao_app` terminada em `-simulado` aparece marcada como simulada.
 
 ## 8. Arquivos brutos
 
